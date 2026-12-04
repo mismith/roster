@@ -1,5 +1,4 @@
 angular.module('roster-io', [
-	'ngOpbeat',
 	'ui.router',
 	'ui.router.title',
 	'ngMaterial',
@@ -7,12 +6,7 @@ angular.module('roster-io', [
 	'ngTouch',
 ])
 	
-	.config(function ($opbeatProvider, $locationProvider, $urlRouterProvider, $urlMatcherFactoryProvider, $stateProvider, $firebaseHelperProvider, $sceProvider, $compileProvider) {
-		// error reporting/loggined
-		$opbeatProvider.config({
-			orgId: '6b3a8bba7de440a9905bf3ddf30b8c7e',
-			appId: '110a8e5771',
-		});
+	.config(function ($locationProvider, $urlRouterProvider, $urlMatcherFactoryProvider, $stateProvider, $firebaseHelperProvider, $sceProvider, $compileProvider) {
 
 		// routing
 		$locationProvider.html5Mode(true).hashPrefix('!');
@@ -132,6 +126,14 @@ angular.module('roster-io', [
 	
 	.factory('Auth', function ($rootScope, $firebaseHelper, $state, $q, $timeout) {
 		var Auth = $firebaseHelper.auth();
+        // Keep the old profile shape used throughout this app, with the imported UID.
+        function profile(user) {
+            if (!user) return null;
+            var provider = user.providerData.filter(function (item) { return item.providerId === 'facebook.com'; })[0];
+            return {uid: user.uid, facebook: {id: provider ? provider.uid : '', displayName: user.displayName || '', email: user.email || '', cachedUserProfile: {}}};
+        }
+        Auth.$onAuth = function (callback) { return Auth.$onAuthStateChanged(function (user) { callback(profile(user)); }); };
+        Auth.$waitForAuth = function () { return Auth.$waitForSignIn().then(profile); };
 		
 		$rootScope.$me = {};
 		Auth.$onAuth(function (authData) {
@@ -181,14 +183,19 @@ angular.module('roster-io', [
 		};
 		
 		$rootScope.$auth = Auth.$auth = function () {
-			return $q.when(Auth.$getAuth() || Auth['$authWithOAuth' + ($rootScope.isMobile ? 'Redirect' : 'Popup')]('facebook', {scope: 'email'}));
+			var user = Auth.$getAuth();
+			if (user) return $q.when(profile(user));
+			var provider = new firebase.auth.FacebookAuthProvider();
+			provider.addScope('email');
+			return Auth['$signInWith' + ($rootScope.isMobile ? 'Redirect' : 'Popup')](provider).then(function (result) { return result && profile(result.user); });
 		};
-		$rootScope.$unauth = Auth.$unauth;
+		$rootScope.$unauth = Auth.$signOut;
 		
 		return Auth;
 	})
 	.controller('AppCtrl', function ($rootScope, $state, $firebaseHelper, Auth) {
 		$rootScope.loaded          = true;
+		$rootScope.archiveHost = window.location.host;
 		$rootScope.$state          = $state;
 		$rootScope.$firebaseHelper = $firebaseHelper;
 		$rootScope.console         = console;
@@ -428,7 +435,7 @@ angular.module('roster-io', [
 						// create invite
 						$firebaseHelper.array('data/invites').$add($scope.invite).then(function (inviteRef) {
 							// send email
-							sendInviteEmail(inviteRef.key()).then(function () {
+							sendInviteEmail(inviteRef.key).then(function () {
 								deferred.resolve();
 							}).catch(function (err) {
 								deferred.reject(err);
@@ -544,7 +551,7 @@ angular.module('roster-io', [
 				}
 			});
 			return $firebaseHelper.array('data', 'rosters:events', Roster.$id).$add(event).then(function (eventRef) {
-				$state.go('event', {roster: Roster.$id, event: eventRef.key(), edit: 1});
+				$state.go('event', {roster: Roster.$id, event: eventRef.key, edit: 1});
 				
 				$mdToast.showSimple('Event duplicated.');
 			});
@@ -624,9 +631,9 @@ angular.module('roster-io', [
 			var children = [];
 			$firebaseHelper.ref(parents).on('child_added', function (parentSnap) {
 				parentSnap.child(childrenKey).forEach(function (childSnap) {
-					childSnap.ref().on('value', function (childSnap){
+					childSnap.ref.on('value', function (childSnap){
 						var child = childSnap.val();
-						child.$id = childSnap.key();
+						child.$id = childSnap.key;
 						
 						var index = -1;
 						angular.forEach(children, function (c, i) {
@@ -673,9 +680,9 @@ angular.module('roster-io', [
 						$q.all([
 							$firebaseHelper.join([rosterRef, 'admins'], 'data/users').$link($scope.$me.$id),
 							$firebaseHelper.join([rosterRef, 'participants'], 'data/users').$link($scope.$me.$id),
-							$firebaseHelper.join([$scope.$me, 'rosters'], 'data/rosters').$link(rosterRef.key()),
+							$firebaseHelper.join([$scope.$me, 'rosters'], 'data/rosters').$link(rosterRef.key),
 						]).then(function () {
-							$state.go('roster', {roster: rosterRef.key()});
+							$state.go('roster', {roster: rosterRef.key});
 							
 							$mdToast.showSimple('Roster created.');
 						});

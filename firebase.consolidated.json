@@ -1,0 +1,34 @@
+{
+  "hosting": {
+    "site": "mismith-roster-io",
+    "public": "public",
+    "ignore": [
+      "**/.*"
+    ],
+    "rewrites": [
+      {
+        "source": "/api/v1/calendar/roster",
+        "function": {
+          "functionId": "rosterCalendar",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "roster",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.test.js"
+      ]
+    }
+  ]
+}

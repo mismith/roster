@@ -1,0 +1,1 @@
+{"name":"roster-archive-functions","private":true,"main":"index.js","engines":{"node":"22"},"scripts":{"test":"node --test calendar.test.js"},"dependencies":{"firebase-functions":"7.4.0","ical-generator":"0.2.2","moment-timezone":"0.6.0"}}
