@@ -6,13 +6,13 @@
 		
 		return function(ref, srcRef){
 			var _proto = $firebaseArray.prototype;
-			var _loaded = $firebaseUtils.defer();
+			var _loaded = $q.defer();
 			var _loadedPromises = [];
 			
 			var firebaseJoin = $firebaseArray.$extend({
 				$add: function(data){
 					this._assertNotDestroyed('$add');
-					var def = $firebaseUtils.defer();
+					var def = $q.defer();
 					
 					// add to srcRef first
 					var objectRef = srcRef.push($firebaseUtils.toJSON(data), $firebaseUtils.makeNodeResolver(def)),
@@ -26,7 +26,7 @@
 							});
 						});
 					}else{
-						return $firebaseUtils.reject('Error adding new record; could not determine new key for '+data);
+						return $q.reject('Error adding new record; could not determine new key for '+data);
 					}
 				},
 				$save: function(indexOrItem){
@@ -42,7 +42,7 @@
 							return objectRef;
 						});
 					}else{
-						return $firebaseUtils.reject('Invalid record; could determine key for '+indexOrItem);
+						return $q.reject('Invalid record; could determine key for '+indexOrItem);
 					}
 				},
 				$remove: function(indexOrItem){
@@ -55,7 +55,7 @@
 							return $firebaseUtils.doRemove(ref.child(key));
 						});
 					}else{
-						return $firebaseUtils.reject('Invalid record; could not determine key for '+indexOrItem);
+						return $q.reject('Invalid record; could not determine key for '+indexOrItem);
 					}
 				},
 				

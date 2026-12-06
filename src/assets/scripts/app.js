@@ -130,7 +130,7 @@ angular.module('roster-io', [
         function profile(user) {
             if (!user) return null;
             var provider = user.providerData.filter(function (item) { return item.providerId === 'facebook.com'; })[0];
-            return {uid: user.uid, facebook: {id: provider ? provider.uid : '', displayName: user.displayName || '', email: user.email || '', cachedUserProfile: {}}};
+            return {uid: user.uid, facebook: {id: provider ? provider.uid : '', displayName: user.displayName || (provider && provider.displayName) || '', email: user.email || '', cachedUserProfile: {}}};
         }
         Auth.$onAuth = function (callback) { return Auth.$onAuthStateChanged(function (user) { callback(profile(user)); }); };
         Auth.$waitForAuth = function () { return Auth.$waitForSignIn().then(profile); };
@@ -156,7 +156,7 @@ angular.module('roster-io', [
 						$me.facebookId = $me.facebookId || authData.facebook.id;
 						$me.name       = $me.name       || authData.facebook.displayName;
 						$me.email      = $me.email      || authData.facebook.email;
-						$me.gender     = $me.gender     || authData.facebook.cachedUserProfile ? authData.facebook.cachedUserProfile.gender : null;
+						$me.gender     = $me.gender || (authData.facebook.cachedUserProfile && authData.facebook.cachedUserProfile.gender) || null;
 						$me.$save();
 					});
 				}
