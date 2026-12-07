@@ -7,7 +7,7 @@
 - Deploy: `npx -y firebase-tools@15.38.1 deploy --project firebase-mismith --config firebase.consolidated.json --only hosting,functions:roster`.
 - Shared rules retain original public constants/data reads and tenant-authenticated data/queue writes. Never deploy legacy root rules into the shared project.
 - Original email/reminder server is preserved in `index.js` but is NOT part of this deployment. Its background workers would reactivate old recipients/queues. Do not run or deploy it without explicit approval to resume emails.
-- Historical credentials have been removed from the current server code but remain in Git history and private backups. Keep this repo private. The archived server requires FB_AUTH_TOKEN and POSTMARK_TOKEN from the environment; any restored email service must use fresh provider-managed secrets. Do not reuse historical credentials.
+- Historical credentials have been removed from the current server code but remain in Git history and private backups. This is a public, archived source repository; keep account data and private backups out of Git. The archived server requires FB_AUTH_TOKEN and POSTMARK_TOKEN from the environment; any restored email service must use fresh provider-managed secrets. Do not reuse historical credentials.
 - AngularFire Helper 2.1.5 and angular-ui-router-title 0.0.4 are vendored from their original tags; obsolete Opbeat reporting is removed from the client.
 - Real Facebook login, existing rosters, editing and RSVP checks are required before final source retirement. The original domain currently has no DNS record.
 

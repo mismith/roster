@@ -39,4 +39,4 @@ The original `index.js` email/reminder worker is retained as source only and is 
 - Opbeat reporting has been removed from the server.
 - Starting the old worker requires `FB_AUTH_TOKEN` and `POSTMARK_TOKEN` environment variables. Use fresh provider-managed secrets if email service is ever deliberately restored; never commit credentials.
 - Do not run this worker against the migrated database without reviewing its email queues and getting approval to resume emails.
-- Historical credentials remain in Git history and private backups; this repository stays private.
+- Historical credentials remain in Git history and private backups. The exposed Firebase secret was revoked, the Postmark token is rejected, and Opbeat is an obsolete integration. This repository is public and archived; account data and private backups remain separate.
