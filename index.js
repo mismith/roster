@@ -1,19 +1,18 @@
 #!/bin/env node
 
-var opbeat = require('opbeat').start({
-	appId: '29ee5b27da',
-	organizationId: '6b3a8bba7de440a9905bf3ddf30b8c7e',
-	secretToken: '599934ab6d5b9da42ed137275c6929ac5899a0f5',
-});
-
 var NAME           = 'Roster IO',
 	DOMAIN         = 'roster.mismith.io',
 	BASE_URL       = 'https://' + DOMAIN,
 	FB_BASE_URL    = 'https://roster-io.firebaseio.com',
-	FB_AUTH_TOKEN  = 'xwYj28J4UELF5WgifokLbqjN71mFE9Y4cBwykmyI',
-	POSTMARK_TOKEN = '75cdd97a-2c40-4319-a6a9-4576d0948d57',
+	FB_AUTH_TOKEN  = process.env.FB_AUTH_TOKEN,
+	POSTMARK_TOKEN = process.env.POSTMARK_TOKEN,
 	EMAIL          = 'roster@mismith.io',
 	TIMEZONE       = 'America/Edmonton';
+
+// This archived email worker is not deployed with the consolidated app.
+if (!FB_AUTH_TOKEN || !POSTMARK_TOKEN) {
+	throw new Error('Archived email worker: FB_AUTH_TOKEN and POSTMARK_TOKEN must be configured explicitly before use.');
+}
 
 var express   = require('express'),
 	server    = express(),

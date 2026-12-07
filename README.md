@@ -29,3 +29,14 @@ Quickly poll your team roster's availability.
 - fix floating fab scrolling/positioning on mobile
 - add prompt to add to homescreen
 - fix back button edge cases
+
+## Archived server credentials
+
+The current archive uses Firebase Hosting and the calendar function in `functions/`.
+The original `index.js` email/reminder worker is retained as source only and is not deployed.
+
+- Hard-coded Firebase, Postmark and Opbeat credentials have been removed from current code.
+- Opbeat reporting has been removed from the server.
+- Starting the old worker requires `FB_AUTH_TOKEN` and `POSTMARK_TOKEN` environment variables. Use fresh provider-managed secrets if email service is ever deliberately restored; never commit credentials.
+- Do not run this worker against the migrated database without reviewing its email queues and getting approval to resume emails.
+- Historical credentials remain in Git history and private backups; this repository stays private.
