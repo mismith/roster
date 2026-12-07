@@ -76,7 +76,7 @@ angular.module('roster-io', [
 						});
 					},
 					Inviter: function ($firebaseHelper, $stateParams, Invite) {
-						return $firebaseHelper.object('data/users', Invite.inviterId).$loaded();
+						return $firebaseHelper.object('data/profiles', Invite.inviterId).$loaded();
 					},
 					Roster: function ($firebaseHelper, $stateParams, Invite) {
 						return $firebaseHelper.object('data/rosters', Invite.rosterId).$loaded();
@@ -91,11 +91,11 @@ angular.module('roster-io', [
 				templateUrl: 'views/page/user.html',
 				controller: 'UserCtrl',
 				resolve: {
-					User: function ($firebaseHelper, $stateParams, $state) {
-						return $firebaseHelper.object('data/users', $stateParams.user).$loaded(function ($user) {
+					User: function ($firebaseHelper, $stateParams, $state, Auth) {
+						return Auth.$waitForAuth().then(function(auth) { return $firebaseHelper.object(auth && (auth.uid === $stateParams.user || auth.uid === 'facebook:10100310949348017') ? 'data/users' : 'data/profiles', $stateParams.user).$loaded(function ($user) {
 							if ($user.$value === null) return $state.go('404', {model: 'user'}, {location: false});
 							return $user;
-						});
+						}); });
 					},
 					$title: function (User) {
 						return User.name;
@@ -141,6 +141,14 @@ angular.module('roster-io', [
 				// logging in
 				var meRef      = $firebaseHelper.ref('data/users/' + authData.uid);
 				$rootScope.$me = $firebaseHelper.object(meRef);
+                if (Auth.stopProfileSync) Auth.stopProfileSync();
+                Auth.stopProfileSync = $rootScope.$me.$watch(function () {
+                    var me = $rootScope.$me, publicProfile = {};
+                    ['name', 'facebookId', 'gender', 'online', 'rosters'].forEach(function(key) {
+                        if (me[key] !== undefined) publicProfile[key] = angular.copy(me[key]);
+                    });
+                    if (publicProfile.name) $firebaseHelper.ref('data/profiles', authData.uid).set(publicProfile).catch(console.error);
+                });
 				
 				// presence
 				$firebaseHelper.ref('.info/connected').on('value', function (snap) {
@@ -167,6 +175,7 @@ angular.module('roster-io', [
 				}
 			} else {
 				// page loaded or refreshed while not logged in, or logging out
+				if (Auth.stopProfileSync) Auth.stopProfileSync();
 				$rootScope.$me = {};
 			}
 		});
@@ -259,9 +268,9 @@ angular.module('roster-io', [
 		$scope.roster       = Roster;
 		$scope.timegroups   = $firebaseHelper.array('constants/timegroups'); // constant
 		$scope.events       = $firebaseHelper.array('data', 'rosters:events', Roster.$id);
-		$scope.participants = $firebaseHelper.join([Roster, 'participants'], 'data/users');
+		$scope.participants = $firebaseHelper.join([Roster, 'participants'], 'data/profiles');
 		$scope.invites      = $firebaseHelper.join([Roster, 'invites'], 'data/invites');
-		$scope.users        = $firebaseHelper.array('data/users');
+		$scope.users        = $firebaseHelper.array('data/profiles');
 		$scope.RSVP         = RSVP;		
 		
 		// roster
@@ -272,6 +281,7 @@ angular.module('roster-io', [
 					rosterId   = Roster.$id,
 					removeLink = function (uid) {
 						deferreds.push($firebaseHelper.object('data/users', uid, 'rosters', rosterId).$remove());
+                            deferreds.push($firebaseHelper.ref('data/profiles', uid, 'rosters', rosterId).remove());
 					};
 				angular.forEach(Roster.admins,       removeLink);
 				angular.forEach(Roster.participants, removeLink);
@@ -325,7 +335,8 @@ angular.module('roster-io', [
 				var name = participant.name;
 				$q.all([
 					participants.$unlink(participant), // remove roster's particpants link
-					$firebaseHelper.object('data/users', participant.$id, 'rosters', Roster.$id).$remove(), // remove user's rosters link
+					$firebaseHelper.ref('data/profiles', participant.$id, 'rosters', Roster.$id).remove(),
+                    $firebaseHelper.object('data/users', participant.$id, 'rosters', Roster.$id).$remove(), // remove user's rosters link
 				]).then(function () {
 					$mdToast.showSimple('"' + name + '" removed.');
 				});
@@ -373,6 +384,7 @@ angular.module('roster-io', [
 				
 				$scope.invite.name  = user.name;
 				$scope.invite.email = user.email;
+				$scope.existingUserId = user.$id || null;
 			};
 			$scope.importGoogleContacts = function () {
 				$scope.contacts = [];
@@ -410,11 +422,12 @@ angular.module('roster-io', [
 					
 					// add existing user, if found, and skip invitation process
 					angular.forEach($scope.users, function (user) {
-						if (user.email === $scope.invite.email) {
+						if (user.$id === $scope.existingUserId || (user.email && user.email === $scope.invite.email)) {
 							alreadyExists = true;
 							$q.all([
-								$firebaseHelper.join(['data/users', user.$id, 'rosters'], 'data/rosters').$link(Roster.$id),
-								$firebaseHelper.join(['data/rosters', Roster.$id, 'participants'], 'data/users').$link(user.$id),
+								$firebaseHelper.ref('data/profiles', user.$id, 'rosters', Roster.$id).set(Roster.$id),
+                                $firebaseHelper.join(['data/users', user.$id, 'rosters'], 'data/rosters').$link(Roster.$id),
+								$firebaseHelper.join(['data/rosters', Roster.$id, 'participants'], 'data/profiles').$link(user.$id),
 								$firebaseHelper.array('queues/email').$add({template: 'added', data: {rosterId: Roster.$id, inviteeId: user.$id, inviterId: $scope.$me.$id}}),
 							]).then(function () {
 								deferred.resolve();
@@ -433,7 +446,11 @@ angular.module('roster-io', [
 						});
 						
 						// create invite
-						$firebaseHelper.array('data/invites').$add($scope.invite).then(function (inviteRef) {
+						var publicInvite = angular.copy($scope.invite);
+                        delete publicInvite.email;
+                        $firebaseHelper.array('data/invites').$add(publicInvite).then(function (inviteRef) {
+                            return $firebaseHelper.ref('data/invite-emails', inviteRef.key).set($scope.invite.email).then(function(){ return inviteRef; });
+                        }).then(function (inviteRef) {
 							// send email
 							sendInviteEmail(inviteRef.key).then(function () {
 								deferred.resolve();
@@ -503,7 +520,7 @@ angular.module('roster-io', [
 		}
 		
 		$scope.statuses     = $firebaseHelper.array('constants/statuses'); // constant
-		$scope.participants = $firebaseHelper.join([Roster, 'participants'], 'data/users');
+		$scope.participants = $firebaseHelper.join([Roster, 'participants'], 'data/profiles');
 		$scope.RSVP         = RSVP;
 		
 		// helpers
@@ -580,20 +597,22 @@ angular.module('roster-io', [
 					var rosters = {};
 					rosters[Invite.rosterId] = Invite.rosterId;
 
-					$scope.$me.$ref().update({
+					var profileUpdate = $scope.$me.$ref().update({
 						name:    Invite.name || authData.facebook.displayName,
 						email:   Invite.email || authData.facebook.email,
 						gender:  (authData.facebook.cachedUserProfile ? authData.facebook.cachedUserProfile.gender : false) || 'male',
-						rosters: rosters,
+						rosters: angular.extend({}, $scope.$me.rosters, rosters),
+                        invites: (function(){ var links = angular.copy($scope.$me.invites || {}); links[Invite.rosterId] = Invite.$id; return links; })(),
 					});
 					
 					// update roster
 					if(Roster.invites) delete Roster.invites[Invite.$id];
 					if( ! Roster.participants) Roster.participants = {};
 					Roster.participants[authData.uid] = authData.uid;
-					Roster.$save().then(function () {
+					profileUpdate.then(function () { return Roster.$ref().child('participants').child(authData.uid).set(authData.uid); }).then(function () { return Roster.$ref().child('invites').child(Invite.$id).remove(); }).then(function () {
 						// update invite
 						Invite.accepted = moment().format();
+                        Invite.acceptedBy = authData.uid;
 						Invite.$save().then(function () {
 							// notify user
 							$mdToast.showSimple('Invitation accepted.');
@@ -620,6 +639,10 @@ angular.module('roster-io', [
 				ok:            'Save',
 				onSubmit: function () {
 					return User.$save().then(function () {
+                        var projection = {};
+                        ['name', 'facebookId', 'gender', 'online', 'rosters'].forEach(function(key){ if (User[key] !== undefined) projection[key] = angular.copy(User[key]); });
+                        return $firebaseHelper.ref('data/profiles', User.$id).set(projection);
+                    }).then(function () {
 						$mdToast.showSimple('User saved.');
 					});
 				},
@@ -678,8 +701,8 @@ angular.module('roster-io', [
 				onSubmit: function (scope) {
 					return $scope.myRosters.$add(scope.roster).then(function (rosterRef) {
 						$q.all([
-							$firebaseHelper.join([rosterRef, 'admins'], 'data/users').$link($scope.$me.$id),
-							$firebaseHelper.join([rosterRef, 'participants'], 'data/users').$link($scope.$me.$id),
+							$firebaseHelper.join([rosterRef, 'admins'], 'data/profiles').$link($scope.$me.$id),
+							$firebaseHelper.join([rosterRef, 'participants'], 'data/profiles').$link($scope.$me.$id),
 							$firebaseHelper.join([$scope.$me, 'rosters'], 'data/rosters').$link(rosterRef.key),
 						]).then(function () {
 							$state.go('roster', {roster: rosterRef.key});
@@ -717,7 +740,8 @@ angular.module('roster-io', [
 					$firebaseHelper.ref($rsvps, participantId).update({
 						status: status,
 						updated: moment().format(),
-					}, function () {
+					}, function (error) {
+                        if (error) { deferred.reject(error); $mdToast.showSimple('Could not save your RSVP.'); return; }
 						deferred.resolve();
 						
 						if(options.showToast) {

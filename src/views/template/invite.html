@@ -4,12 +4,12 @@
 		&nbsp;&nbsp;
 		<span md-highlight-text="invite.name" md-highlight-flags="i">{{ user.name }}</span>
 		&nbsp;&nbsp;
-		<small md-highlight-text="invite.email" md-highlight-flags="i">({{ user.email }})</small>
+		<small ng-if="user.email" md-highlight-text="invite.email" md-highlight-flags="i">({{ user.email }})</small>
 	</md-item-template>
 </md-autocomplete>
 <md-input-container class="required">
 	<label>Email</label>
-	<input type="email" ng-model="invite.email" required />
+	<input type="email" ng-model="invite.email" ng-required="!existingUserId" />
 </md-input-container>
 <div>
 	<md-button ng-if=" ! contacts.length" ng-click="importGoogleContacts()" class="md-google" style="margin: 0;"><md-icon md-font-set="fa" class="fa-google-plus"></md-icon> Import Google Contacts</md-button>
